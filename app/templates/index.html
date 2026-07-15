@@ -1,0 +1,847 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>FlowCraft AI- ETL/ELT Builder (Databricks)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <!--
+    FINAL index.html
+    - Keeps: Phase1, Phase2, Run Status, Artifacts, overall UI look
+    - Results: Agent-wise cards only
+    - Tabs are agent-specific (per your agent.md Output Format sections)
+    - FIXED: Section extraction is now robust even if headings are:
+        * "## Assumptions"
+        * "**Assumptions**"
+        * "Assumptions:"
+        * "Assumptions" (plain line)
+        * "Clarifying Questions (prioritized)" (alias support)
+      and stops at the next KNOWN section title for that agent (not just next '#')
+    - Code is always shown under Code tab (from fenced code blocks)
+  -->
+
+  <style>
+    :root{
+      --bg: #f6f8fb;
+      --panel: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --border: #e2e8f0;
+      --brand: #2563eb;
+      --brand2: #1d4ed8;
+      --ok: #16a34a;
+      --warn: #f59e0b;
+      --err: #dc2626;
+
+      --code-bg: #0b1220;
+      --code-text: #e5e7eb;
+
+      --shadow: 0 10px 30px rgba(2, 6, 23, 0.08);
+      --radius: 14px;
+      --radius-sm: 10px;
+      --focus: 0 0 0 3px rgba(37, 99, 235, 0.18);
+
+      --font: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial, "Noto Sans", "Helvetica Neue", sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    *{ box-sizing: border-box; }
+    body{ margin:0; font-family: var(--font); color: var(--text); background: var(--bg); }
+
+    .topbar{
+      background: linear-gradient(90deg, #0f172a 0%, #111827 60%, #0b1220 100%);
+      color:#fff; padding:18px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+    }
+    .container{ width:min(1140px, calc(100% - 32px)); margin:0 auto; }
+    .title{ margin:0; font-size:20px; font-weight:800; letter-spacing:0.2px; }
+    .subtitle{ margin:6px 0 0; font-size:13px; color: rgba(255,255,255,0.72); line-height:1.35; }
+
+    .page{ padding:18px 0 44px; }
+    .grid{
+      display:grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap:16px;
+      align-items:start;
+    }
+    @media (max-width: 980px){ .grid{ grid-template-columns: 1fr; } }
+
+    .card{
+      background: var(--panel);
+      border:1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow:hidden;
+    }
+    .card-header{
+      padding:14px 16px;
+      border-bottom:1px solid var(--border);
+      background:#fbfdff;
+    }
+    .card-header h2{ margin:0; font-size:14px; font-weight:800; letter-spacing:0.2px; }
+    .card-body{ padding:16px; }
+
+    label{
+      display:block;
+      margin:10px 0 6px;
+      font-size:12.5px;
+      font-weight:700;
+      color: var(--muted);
+    }
+    textarea, input[type="text"], input[type="file"]{
+      width:100%;
+      border:1px solid var(--border);
+      border-radius:12px;
+      padding:10px 12px;
+      font-size:14px;
+      outline:none;
+      background:#fff;
+    }
+    textarea{ min-height:110px; resize:vertical; line-height:1.45; }
+    textarea:focus, input:focus{
+      border-color: rgba(37, 99, 235, 0.55);
+      box-shadow: var(--focus);
+    }
+
+    .form-grid{
+      display:grid;
+      grid-template-columns: 1fr 1fr;
+      gap:12px;
+    }
+    @media (max-width: 740px){ .form-grid{ grid-template-columns: 1fr; } }
+
+    .hint{ margin-top:6px; font-size:12px; color: var(--muted); line-height:1.35; }
+
+    .actions{
+      display:flex;
+      flex-wrap:wrap;
+      gap:10px;
+      margin-top:14px;
+    }
+    .btn{
+      border:1px solid transparent;
+      border-radius:12px;
+      padding:10px 14px;
+      font-size:14px;
+      font-weight:800;
+      cursor:pointer;
+      transition: background .15s ease, transform .05s ease;
+      user-select:none;
+    }
+    .btn:active{ transform: translateY(1px); }
+    .btn-primary{ background: var(--brand); color:#fff; }
+    .btn-primary:hover{ background: var(--brand2); }
+    .btn-secondary{ background:#fff; border-color: var(--border); color: var(--text); }
+    .btn-secondary:hover{ border-color:#cbd5e1; }
+
+    .status-row{
+      display:flex;
+      gap:10px;
+      align-items:center;
+      flex-wrap:wrap;
+      margin-top:10px;
+    }
+    .pill{
+      font-family: var(--mono);
+      font-size:12px;
+      padding:6px 10px;
+      border-radius:999px;
+      border:1px solid var(--border);
+      background:#fff;
+      color: var(--text);
+    }
+    .pill.ok{ border-color: rgba(22,163,74,.35); background: rgba(22,163,74,.08); color:#14532d; }
+    .pill.warn{ border-color: rgba(245,158,11,.35); background: rgba(245,158,11,.10); color:#7c2d12; }
+    .pill.err{ border-color: rgba(220,38,38,.35); background: rgba(220,38,38,.10); color:#7f1d1d; }
+
+    .section-title{ margin:0 0 10px; font-size:14px; font-weight:900; }
+    pre{
+      white-space: pre-wrap;
+      background: var(--code-bg);
+      color: var(--code-text);
+      border-radius: var(--radius-sm);
+      padding:12px;
+      font-size:12.5px;
+      line-height:1.5;
+      font-family: var(--mono);
+      border:1px solid rgba(255,255,255,0.06);
+      margin:0;
+    }
+    code.inline{
+      font-family: var(--mono);
+      background: #eef2ff;
+      border: 1px solid #e0e7ff;
+      padding: 2px 6px;
+      border-radius: 8px;
+      font-size: 12px;
+    }
+    .divider{ height:1px; background: var(--border); margin: 12px 0; }
+
+    /* Agent-wise rendering */
+    .agent-list{ display:grid; gap:12px; }
+
+    .agent-card{
+      border:1px solid var(--border);
+      border-radius: var(--radius);
+      overflow:hidden;
+      background:#fff;
+    }
+    .agent-head{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+      padding:10px 12px;
+      background:#fbfdff;
+      border-bottom:1px solid var(--border);
+      cursor:pointer;
+      user-select:none;
+    }
+    .agent-title{
+      display:flex;
+      align-items:center;
+      gap:10px;
+      font-weight:900;
+      font-size:13px;
+      letter-spacing:0.2px;
+      text-transform: none;
+    }
+    .dot{ width:9px; height:9px; border-radius:50%; background: var(--brand); }
+    .agent-meta{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+    .small-pill{
+      font-family: var(--mono);
+      font-size:11.5px;
+      padding:4px 8px;
+      border-radius:999px;
+      border:1px solid var(--border);
+      background:#fff;
+      color: var(--muted);
+    }
+
+    .agent-body{ padding:12px; display:none; }
+    .agent-body.open{ display:block; }
+
+    .tabs{ display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
+    .tab{
+      border:1px solid var(--border);
+      background:#fff;
+      color: var(--text);
+      padding:6px 10px;
+      border-radius:999px;
+      font-size:12px;
+      font-weight:900;
+      cursor:pointer;
+    }
+    .tab.active{
+      background: rgba(37,99,235,0.08);
+      border-color: rgba(37,99,235,0.35);
+      color:#1e3a8a;
+    }
+    .pane{ display:none; }
+    .pane.active{ display:block; }
+
+    .panel{
+      border:1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background:#fff;
+      padding:10px;
+    }
+    .panel h4{
+      margin:0 0 6px;
+      font-size:12px;
+      color: var(--muted);
+      font-weight:900;
+      letter-spacing:.2px;
+    }
+    .mini{
+      white-space: pre-wrap;
+      font-size:13px;
+      line-height:1.45;
+      color: var(--text);
+    }
+    .codebox{
+      white-space: pre-wrap;
+      font-family: var(--mono);
+      font-size:12.5px;
+      line-height:1.45;
+      background: var(--code-bg);
+      color: var(--code-text);
+      padding:10px;
+      border-radius: var(--radius-sm);
+      border:1px solid rgba(255,255,255,0.06);
+      overflow-x:auto;
+    }
+    .muted{ color: var(--muted); font-size:12px; line-height:1.35; }
+  </style>
+</head>
+
+<body>
+<header class="topbar">
+  <div class="container">
+    <h1 class="title">FlowCraft AI- ETL/ELT Builder (Databricks)</h1>
+    <p class="subtitle">Accelerating pipeline development with autonomous agents — schema discovery, notebooks generation, drift handling, trust/quality, and DAB deployment.</p>
+  </div>
+</header>
+
+<main class="page">
+  <div class="container grid">
+
+    <section class="card">
+      <div class="card-header"><h2>Pipeline Request</h2></div>
+      <div class="card-body">
+        <label>User Story</label>
+        <textarea id="user_story" placeholder="Describe your pipeline goal, entities, outputs, refresh frequency, etc."></textarea>
+
+        <div class="form-grid">
+          <div>
+            <label>Upload Dataset (CSV/JSON)</label>
+            <input id="dataset" type="file" />
+            <div class="hint">Optional. If your backend supports upload profiling, it will infer schema and sample rows for SourceDiscovery.</div>
+          </div>
+          <div>
+            <label>Target Style</label>
+            <input id="target_style" type="text" value="databricks_notebooks_and_sql" />
+            <div class="hint">Default: notebooks + SQL.</div>
+          </div>
+        </div>
+
+        <label>Constraints (optional)</label>
+        <textarea id="constraints" placeholder="SLA, refresh rate, governance/PII, retention, cost constraints..."></textarea>
+
+        <label>Known Sources (optional)</label>
+        <textarea id="known_sources" placeholder="DB tables, file locations, APIs, streams, catalog/schema targets..."></textarea>
+
+        <label>Drift Inputs (optional)</label>
+        <textarea id="drift_inputs" placeholder="Old vs new schema, new columns, datatype changes, rename suspicion..."></textarea>
+
+        <div class="actions">
+          <button class="btn btn-primary" onclick="runPhase1()">Run Phase 1 (Refinement + SourceDiscovery)</button>
+          <button class="btn btn-secondary" onclick="runPhase2()">Continue Phase 2 (Remaining Agents)</button>
+          <button class="btn btn-secondary" onclick="runAll()">Run 6-Agent Pipeline</button>
+        </div>
+
+        <div class="hint">
+          If Phase endpoints are not available, the page will fall back to the full pipeline endpoint.
+        </div>
+      </div>
+    </section>
+
+    <aside class="card">
+      <div class="card-header">
+        <h2>Run Status</h2>
+        <div class="status-row">
+          <span id="pill_status" class="pill">status: idle</span>
+          <span id="pill_agent" class="pill">agent: -</span>
+          <span id="pill_runid" class="pill">run_id: -</span>
+        </div>
+      </div>
+
+      <div class="card-body">
+        <div class="section-title">Results</div>
+        <div id="results_structured"></div>
+
+        <div class="divider"></div>
+
+        <div class="section-title">Artifacts</div>
+        <pre id="artifacts">-</pre>
+
+        <div class="hint" style="margin-top:10px;">
+          Tip: For DIAL models like <code class="inline">gpt-5-mini-2025-08-07</code>, omit unsupported parameters (some only allow default temperature=1).
+        </div>
+      </div>
+    </aside>
+
+  </div>
+</main>
+
+<script>
+  const API = {
+    phase1: "/api/run_phase1",
+    phase2: (runId) => `/api/run_phase2/${runId}`,
+    runAll: "/api/run",
+  };
+
+  let lastRunId = null;
+  let latestPayload = null;
+
+  function escapeHtml(text) {
+    return (text || "")
+      .replaceAll("&","&amp;")
+      .replaceAll("<","&#60;")
+      .replaceAll(">","&#62;");
+  }
+
+  function setStatus(status, agent, runId) {
+    const s = document.getElementById("pill_status");
+    const a = document.getElementById("pill_agent");
+    const r = document.getElementById("pill_runid");
+
+    s.textContent = `status: ${status}`;
+    a.textContent = `agent: ${agent || "-"}`;
+    r.textContent = `run_id: ${runId || "-"}`;
+
+    s.className = "pill";
+    if (status === "done") s.classList.add("ok");
+    else if (status === "error") s.classList.add("err");
+    else if (status === "running") s.classList.add("warn");
+  }
+
+  function collectPayload() {
+    return {
+      user_story: document.getElementById("user_story").value,
+      platform: "Databricks",
+      target_style: document.getElementById("target_style").value || "databricks_notebooks_and_sql",
+      constraints: document.getElementById("constraints").value || null,
+      known_sources: document.getElementById("known_sources").value || null,
+      drift_inputs: document.getElementById("drift_inputs").value || null
+    };
+  }
+
+  async function postJson(url, payload) {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify(payload)
+    });
+
+    let data = null;
+    try { data = await res.json(); }
+    catch(e) { data = {detail: await res.text()}; }
+
+    return { res, data };
+  }
+
+  function renderArtifacts(list) {
+    document.getElementById("artifacts").textContent =
+      (list && list.length) ? list.join("\n") : "-";
+  }
+
+  /* ===== Output Format tabs per agent (from your agent.md) ===== */
+  const AGENT_FORMATS = {
+    refinement: [
+      "Clarifying Questions",
+      "Final Pipeline Blueprint",
+      "Assumptions",
+      "Acceptance Criteria (Given/When/Then)"
+    ],
+    source_discovery: [
+      "Source Inventory (Ranked)",
+      "Schema & Profiling Summary",
+      "Recommended Bronze/Raw Ingestion Specs",
+      "Discovery Queries / Commands",
+      "Metadata / Lineage Stubs",
+      "Next Actions",
+      "Open Questions",
+      "Assumptions"
+    ],
+    schema_drift: [
+      "Drift Report",
+      "Impact Analysis",
+      "Recommended Remediation",
+      "Patch Suggestions",
+      "Risk Level & Rollback Plan",
+      "Open Questions"
+    ],
+    transformation: [
+      "Generated Artifacts",
+      "Transformation Logic (by layer)",
+      "Tests",
+      "Performance Considerations",
+      "Documentation",
+      "Run Instructions",
+      "Open Questions / TODOs"
+    ],
+    trust_quality: [
+      "Quality Check Plan",
+      "Governance Plan",
+      "Observability & Alerting",
+      "Trust Report Template",
+      "Release Gates",
+      "Open Questions"
+    ],
+    deployment: [
+      "Deployment Plan",
+      "CI/CD Configuration",
+      "IaC Requirements",
+      "Environment Config Templates",
+      "Rollback Strategy",
+      "Observability & Runbook",
+      "Open Questions"
+    ]
+  };
+
+  /* ===== Robust section extraction (works even without markdown ## headings) ===== */
+
+  function normalizeHeading(s) {
+    if (!s) return "";
+    let t = String(s).trim();
+
+    // ignore code fences
+    if (t.startsWith("```")) return "";
+
+    // strip markdown heading markers
+    t = t.replace(/^#{1,6}\s+/, "");
+
+    // strip bold markers
+    t = t.replace(/^\*\*(.+?)\*\*$/, "$1");
+
+    // strip trailing colon
+    t = t.replace(/:\s*$/, "");
+
+    // collapse spaces
+    t = t.replace(/\s+/g, " ").trim().toLowerCase();
+
+    // discard bullets
+    if (t.startsWith("- ") || t.startsWith("* ") || /^\d+\./.test(t)) return "";
+    return t;
+  }
+
+  function lineMatchesAnyTitle(line, titles) {
+    const nl = normalizeHeading(line);
+    if (!nl) return false;
+    return titles.some(t => {
+      const nt = normalizeHeading(t);
+      return nt && (nl === nt || nl.includes(nt));
+    });
+  }
+
+  function findTitleLineIndex(lines, titles) {
+    for (let i = 0; i < lines.length; i++) {
+      if (lineMatchesAnyTitle(lines[i], titles)) return i;
+    }
+    return -1;
+  }
+
+  function cleanupSection(block) {
+    if (!block) return "";
+    return block.replace(/\n{3,}/g, "\n\n").trim();
+  }
+
+  function buildAliasMap(agentName, expectedTitles) {
+    const map = {};
+    expectedTitles.forEach(t => map[t] = [t]);
+
+    if (agentName === "refinement") {
+      map["Clarifying Questions"] = [
+        "Clarifying Questions",
+        "Clarifying Questions (prioritized)",
+        "Clarifying Questions (Prioritized)",
+        "Clarifying Questions (max 10)",
+        "Questions"
+      ];
+      map["Final Pipeline Blueprint"] = [
+        "Final Pipeline Blueprint",
+        "Pipeline Blueprint",
+        "Final Blueprint",
+        "Pipeline Spec",
+        "Final Pipeline Spec"
+      ];
+      map["Assumptions"] = [
+        "Assumptions",
+        "Assumption",
+        "Assumptions (explicit)",
+        "Assumptions (Explicit)"
+      ];
+      map["Acceptance Criteria (Given/When/Then)"] = [
+        "Acceptance Criteria (Given/When/Then)",
+        "Acceptance Criteria",
+        "Given/When/Then",
+        "Given When Then"
+      ];
+    }
+
+    if (agentName === "source_discovery") {
+      map["Source Inventory (Ranked)"] = [
+        "Source Inventory (Ranked)",
+        "Source Inventory",
+        "Source Inventory:"
+      ];
+      map["Schema & Profiling Summary"] = [
+        "Schema & Profiling Summary",
+        "Schema and Profiling Summary",
+        "Schema & Profiling",
+        "Schema Summary"
+      ];
+      map["Recommended Bronze/Raw Ingestion Specs"] = [
+        "Recommended Bronze/Raw Ingestion Specs",
+        "Recommended Bronze Ingestion Specs",
+        "Bronze/Raw Ingestion Specs",
+        "Recommended Ingestion Spec",
+        "Ingestion Spec",
+        "Ingestion Specs"
+      ];
+      map["Discovery Queries / Commands"] = [
+        "Discovery Queries / Commands",
+        "Discovery Queries",
+        "Discovery Commands",
+        "Queries / Commands"
+      ];
+      map["Metadata / Lineage Stubs"] = [
+        "Metadata / Lineage Stubs",
+        "Metadata",
+        "Lineage Stubs",
+        "Metadata / Lineage"
+      ];
+      map["Next Actions"] = ["Next Actions", "Recommended Next Actions"];
+      map["Open Questions"] = ["Open Questions", "Questions", "Open questions"];
+      map["Assumptions"] = ["Assumptions", "Assumption"];
+    }
+
+    return map;
+  }
+
+  function extractSectionByKnownTitles(md, startAliases, expectedTitles, aliasMap) {
+    if (!md) return "";
+    const lines = md.split("\n");
+
+    // Flatten all possible titles (aliases) for boundary detection
+    const allBoundaryTitles = [];
+    for (const t of expectedTitles) {
+      const aliases = aliasMap[t] || [t];
+      aliases.forEach(a => allBoundaryTitles.push(a));
+    }
+
+    const startIdx = findTitleLineIndex(lines, startAliases);
+    if (startIdx === -1) return "";
+
+    let endIdx = lines.length;
+    for (let i = startIdx + 1; i < lines.length; i++) {
+      if (lineMatchesAnyTitle(lines[i], allBoundaryTitles)) {
+        if (lineMatchesAnyTitle(lines[i], startAliases)) continue; // same heading repeated
+        endIdx = i;
+        break;
+      }
+    }
+
+    const block = lines.slice(startIdx, endIdx).join("\n").trim();
+    return cleanupSection(block);
+  }
+
+  function extractFencedCode(md) {
+    const codeBlocks = [];
+    const re = /```(\w+)?\n([\s\S]*?)\n```/g;
+    let match;
+    while ((match = re.exec(md || "")) !== null) {
+      const lang = (match[1] || "").toLowerCase();
+      const code = (match[2] || "").trim();
+      const label =
+        lang === "sql" ? "SQL" :
+        (lang === "python" || lang === "py" || lang === "pyspark") ? "PYTHON" :
+        (lang ? lang.toUpperCase() : "CODE");
+      codeBlocks.push({ lang, label, code });
+    }
+    return codeBlocks;
+  }
+
+  function parseAgentContent(agentName, md) {
+    const text = md || "";
+    const expected = AGENT_FORMATS[agentName] || [];
+
+    const aliasMap = buildAliasMap(agentName, expected);
+
+    // Extract sections using known boundaries
+    const sections = {};
+    for (const secTitle of expected) {
+      const aliases = aliasMap[secTitle] || [secTitle];
+      sections[secTitle] = extractSectionByKnownTitles(text, aliases, expected, aliasMap).trim();
+    }
+
+    // Code blocks only go to Code tab
+    const codeBlocks = extractFencedCode(text);
+
+    return { sections, codeBlocks };
+  }
+
+  function slug(s) {
+    return (s || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  }
+
+  /* ===== Agent-wise renderer with agent-specific tabs ===== */
+
+  function renderCodeBlocks(codeBlocks) {
+    if (!codeBlocks || !codeBlocks.length) {
+      return `<div class="muted">No fenced code blocks detected.</div>`;
+    }
+    return codeBlocks.map(b => `
+      <div class="panel" style="margin-bottom:10px;">
+        <h4>${escapeHtml(b.label)}</h4>
+        <div class="codebox">${escapeHtml(b.code)}</div>
+      </div>
+    `).join("");
+  }
+
+  function buildAgentCard(agentName, content, idx) {
+    const parsed = parseAgentContent(agentName, content);
+    const id = `ag_${idx}`;
+
+    const formatTabs = AGENT_FORMATS[agentName] || ["Output"];
+    const tabs = [];
+
+    // Create format tabs
+    for (const t of formatTabs) {
+      tabs.push({ key: `sec_${slug(t)}_${id}`, label: t, type: "section", sectionTitle: t });
+    }
+
+    // Add Code tab if code exists
+    if (parsed.codeBlocks.length) {
+      tabs.push({ key: `code_${id}`, label: "Code", type: "code" });
+    }
+
+    const tabsHtml = tabs.map((t, i) =>
+      `<button class="tab ${i===0 ? "active":""}" data-pane="${t.key}">${escapeHtml(t.label)}</button>`
+    ).join("");
+
+    const panesHtml = tabs.map((t, i) => {
+      const active = i===0 ? "active" : "";
+      if (t.type === "code") {
+        return `<div id="${t.key}" class="pane ${active}">${renderCodeBlocks(parsed.codeBlocks)}</div>`;
+      }
+
+      const secText = parsed.sections[t.sectionTitle] || "";
+      return `
+        <div id="${t.key}" class="pane ${active}">
+          <div class="panel">
+            <h4>${escapeHtml(t.label)}</h4>
+            ${secText
+              ? `<div class="mini">${escapeHtml(secText)}</div>`
+              : `<div class="muted">Section not found in output. (Agent may not have followed the exact format.)</div>`
+            }
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    return `
+      <div class="agent-card">
+        <div class="agent-head" data-toggle="${id}">
+          <div class="agent-title"><span class="dot"></span>${escapeHtml(agentName)}</div>
+          <div class="agent-meta">
+            <span class="small-pill">format tabs</span>
+            <span class="small-pill">click to expand</span>
+          </div>
+        </div>
+
+        <div class="agent-body" id="body_${id}">
+          <div class="tabs" data-tabs="${id}">${tabsHtml}</div>
+          ${panesHtml}
+        </div>
+      </div>
+    `;
+  }
+
+  function wireAgentCardInteractions(host) {
+    // Expand/collapse
+    host.querySelectorAll("[data-toggle]").forEach(h => {
+      h.addEventListener("click", () => {
+        const id = h.getAttribute("data-toggle");
+        const body = document.getElementById("body_" + id);
+        if (!body) return;
+        body.classList.toggle("open");
+      });
+    });
+
+    // Tabs
+    host.querySelectorAll(".tabs").forEach(tabBar => {
+      const cardBody = tabBar.closest(".agent-body");
+      tabBar.querySelectorAll(".tab").forEach(btn => {
+        btn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          tabBar.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+
+          cardBody.querySelectorAll(".pane").forEach(p => p.classList.remove("active"));
+          const paneId = btn.getAttribute("data-pane");
+          const pane = cardBody.querySelector("#" + CSS.escape(paneId));
+          if (pane) pane.classList.add("active");
+        });
+      });
+    });
+  }
+
+  function renderStructured(outputs) {
+    const host = document.getElementById("results_structured");
+    if (!outputs || outputs.length === 0) {
+      host.innerHTML = `<div class="muted">No outputs yet.</div>`;
+      return;
+    }
+
+    host.innerHTML = `<div class="agent-list">${
+      outputs.map((o, idx) => buildAgentCard(o.agent, o.content, idx)).join("")
+    }</div>`;
+
+    wireAgentCardInteractions(host);
+
+    const firstBody = host.querySelector(".agent-body");
+    if (firstBody) firstBody.classList.add("open");
+  }
+
+  /* ===== Run actions ===== */
+
+  async function runPhase1() {
+    latestPayload = collectPayload();
+    setStatus("running", "phase1", lastRunId);
+    document.getElementById("results_structured").innerHTML = `<div class="muted">Running Phase 1…</div>`;
+    renderArtifacts([]);
+
+    const { res, data } = await postJson(API.phase1, latestPayload);
+
+    if (!res.ok) {
+      if (data && data.detail === "Not Found") return runAll();
+      setStatus("error", "phase1", lastRunId);
+      renderStructured([{agent:"error", content: JSON.stringify(data, null, 2)}]);
+      return;
+    }
+
+    lastRunId = data.run_id || lastRunId;
+    setStatus("done", "phase1", lastRunId);
+    renderStructured(data.outputs || []);
+    renderArtifacts(data.artifacts_written || []);
+  }
+
+  async function runPhase2() {
+    if (!lastRunId) {
+      alert("Run Phase 1 first to get a run_id.");
+      return;
+    }
+    latestPayload = latestPayload || collectPayload();
+    setStatus("running", "phase2", lastRunId);
+    document.getElementById("results_structured").innerHTML = `<div class="muted">Running Phase 2…</div>`;
+    renderArtifacts([]);
+
+    const { res, data } = await postJson(API.phase2(lastRunId), latestPayload);
+
+    if (!res.ok) {
+      if (data && data.detail === "Not Found") return runAll();
+      setStatus("error", "phase2", lastRunId);
+      renderStructured([{agent:"error", content: JSON.stringify(data, null, 2)}]);
+      return;
+    }
+
+    setStatus("done", "phase2", data.run_id || lastRunId);
+    renderStructured(data.outputs || []);
+    renderArtifacts(data.artifacts_written || []);
+  }
+
+  async function runAll() {
+    latestPayload = collectPayload();
+    setStatus("running", "full", lastRunId);
+    document.getElementById("results_structured").innerHTML = `<div class="muted">Running full pipeline…</div>`;
+    renderArtifacts([]);
+
+    const { res, data } = await postJson(API.runAll, latestPayload);
+
+    if (!res.ok) {
+      setStatus("error", "full", lastRunId);
+      renderStructured([{agent:"error", content: JSON.stringify(data, null, 2)}]);
+      return;
+    }
+
+    lastRunId = data.run_id || lastRunId;
+    setStatus("done", "full", lastRunId);
+    renderStructured(data.outputs || []);
+    renderArtifacts(data.artifacts_written || data.artifacts || []);
+  }
+</script>
+
+</body>
+</html>
